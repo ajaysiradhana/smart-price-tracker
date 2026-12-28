@@ -1,9 +1,8 @@
 from flask import Flask, render_template, request
 from scraper import get_amazon_product_details
 from email_alert import send_mail
-from database import init_db, save_product
+from database import init_db, save_product, get_all_products, mark_email_sent
 from apscheduler.schedulers.background import BackgroundScheduler
-from database import get_all_products, mark_email_sent
 import os
 
 app = Flask(__name__)
@@ -16,23 +15,19 @@ def index():
     if request.method == 'POST':
         product_url = request.form['product_url']
         desired_price = float(request.form['desired_price'])
+        email = request.form['email']
 
         title, current_price = get_amazon_product_details(product_url)
 
         if current_price is not None:
             # Save product to database
-            save_product(product_url, title, current_price, desired_price)
+            save_product(product_url, title, current_price, desired_price, email)
 
             if current_price <= desired_price:
                 status = "✅ Price is below your target!"
 
                 # Send email alert
-                send_mail(
-                    to_email="kamaljyotsingh@gmail.com",
-                    product_title=title,
-                    current_price=current_price,
-                    product_url=product_url
-                )
+                send_mail(email, title, current_price, product_url)
             else:
                 status = "❌ Still expensive."
 
@@ -52,7 +47,7 @@ def check_prices():
     products = get_all_products()
 
     for prod in products:
-        prod_id, url, title, old_price, desired_price, email_sent = prod
+        prod_id, url, title, old_price, desired_price, email_sent, email = prod
         title, current_price = get_amazon_product_details(url)
 
         if current_price is None:
@@ -61,7 +56,7 @@ def check_prices():
 
         if current_price <= desired_price:
             print(f"📩 Sending email for: {title}")
-            send_mail("kamaljyotsingh@gmail.com", title, current_price, url)
+            send_mail(email, title, current_price, url)
             mark_email_sent(prod_id)
         else:
             print(f"⚠️ Still expensive: {title} @ ₹{current_price}")
@@ -75,4 +70,4 @@ if __name__ == '__main__':
     scheduler.start()
 
     # Start Flask app
-    app.run(debug=True, port=port)
+    app.run(port=port)
